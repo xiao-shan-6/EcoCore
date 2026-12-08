@@ -1,6 +1,7 @@
 using System.Diagnostics;
 using System.Globalization;
 using System.Runtime.InteropServices;
+using System.Text.RegularExpressions;
 
 namespace EcoCore.Core;
 
@@ -139,16 +140,99 @@ public sealed class PowerTuner
     public static bool SetActiveScheme(Guid g)
         => Native.Win32.PowerSetActiveScheme(IntPtr.Zero, ref g) == 0;
 
-    /// <summary>复制当前激活方案，返回新方案 GUID。</summary>
+    /// <summary>
+    /// 复制一个电源方案，返回新方案的 GUID。
+    /// <para>
+    /// 三条路依次试，全失败才报错 —— 因为这三条在不同 Windows / 安全软件环境下表现不同：
+    /// 本机实测 CLI 在提权实例里报"你没有执行此操作所需的权限"，而同样一条命令在普通权限下反而成功，
+    /// API 在提权实例里返回 5。把三条都留着，并在异常里写清每一条的返回，
+    /// 下次再出问题看一行 summary 就知道卡在哪。
+    /// </para>
+    /// </summary>
     public static Guid DuplicateActive(Guid src)
     {
-        uint r = Native.Win32.PowerDuplicateScheme(IntPtr.Zero, ref src, out IntPtr dst);
-        if (r != 0 || dst == IntPtr.Zero)
-            throw new InvalidOperationException($"PowerDuplicateScheme 失败: {r}");
-        try { return Marshal.PtrToStructure<Guid>(dst); }
-        finally { Native.Win32.LocalFree(dst); }
+        var tried = new List<string>();
+
+        // ① powercfg /duplicatescheme（官方支持路径，错误信息可读）
+        try
+        {
+            var psi = new ProcessStartInfo("powercfg", $"/duplicatescheme {src:D}")
+            {
+                UseShellExecute = false,
+                CreateNoWindow = true,
+                RedirectStandardOutput = true,
+                RedirectStandardError = true
+            };
+            using var p = Process.Start(psi);
+            if (p is not null)
+            {
+                string stdout = p.StandardOutput.ReadToEnd();
+                string stderr = p.StandardError.ReadToEnd();
+                p.WaitForExit(15000);
+                // 输出里的 GUID 一定是 ASCII，编码猜错也不影响提取
+                var m = Regex.Match(stdout, "[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}");
+                if (m.Success && Guid.TryParse(m.Value, out var g)) return g;
+                tried.Add($"CLI 退出码 {p.ExitCode}：{stderr.Trim()}{stdout.Trim()}");
+            }
+            else tried.Add("CLI 未能启动");
+        }
+        catch (Exception ex) { tried.Add("CLI 异常：" + ex.Message); }
+
+        // ② PowerDuplicateScheme + NULL 根键
+        if (TryDupApi(IntPtr.Zero, src, out Guid a, out uint ra)) return a;
+        tried.Add($"API(NULL)={ra}");
+
+        // ③ PowerDuplicateScheme + HKEY_CURRENT_USER（文档允许的另一种根键）
+        if (TryDupApi(new IntPtr(unchecked((int)0x80000001)), src, out Guid b, out uint rb)) return b;
+        tried.Add($"API(HKCU)={rb}");
+
+        // ④ 用 runas /trustlevel 降级到普通用户再复制
+        // 本机实测：同一个 API/CLI，普通权限进程成功、提权进程被拒（Power 键的 ACL 对 Administrators 只给 ReadKey）。
+        // 提权进程反而写不进去时，这一条就是出路。
+        try
+        {
+            string tmpOut = Path.Combine(Path.GetTempPath(), $"ecocore-dup-{Guid.NewGuid():N}.txt");
+            string inner = $"cmd /c \"\"{Path.Combine(Environment.SystemDirectory, "powercfg.exe")}\" /duplicatescheme {src:D} > \"{tmpOut}\" 2>&1\"";
+            var psi2 = new ProcessStartInfo("runas", $"/trustlevel:0x20000 {inner}")
+            {
+                UseShellExecute = false,
+                CreateNoWindow = true,
+                RedirectStandardOutput = true,
+                RedirectStandardError = true
+            };
+            using var p2 = Process.Start(psi2);
+            if (p2 is not null)
+            {
+                p2.StandardOutput.ReadToEnd();
+                p2.StandardError.ReadToEnd();
+                p2.WaitForExit(15000);
+                for (int i = 0; i < 20 && !File.Exists(tmpOut); i++) Thread.Sleep(150);
+                if (File.Exists(tmpOut))
+                {
+                    string text = File.ReadAllText(tmpOut);
+                    try { File.Delete(tmpOut); } catch { }
+                    var m2 = Regex.Match(text, "[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}");
+                    if (m2.Success && Guid.TryParse(m2.Value, out var g2)) return g2;
+                    tried.Add("runas 降级：" + text.Trim());
+                }
+                else tried.Add("runas 降级：没有输出文件");
+            }
+            else tried.Add("runas 未能启动");
+        }
+        catch (Exception ex) { tried.Add("runas 异常：" + ex.Message); }
+
+        tried.Add($"self={Environment.UserName} elevated={Native.Win32.IsSelfElevated()}");
+        throw new InvalidOperationException("复制电源方案失败（" + string.Join("；", tried) + "）");
     }
 
+    private static bool TryDupApi(IntPtr root, Guid src, out Guid result, out uint err)
+    {
+        result = Guid.Empty;
+        err = Native.Win32.PowerDuplicateScheme(root, ref src, out IntPtr dst);
+        if (err != 0 || dst == IntPtr.Zero) return false;
+        try { result = Marshal.PtrToStructure<Guid>(dst); return true; }
+        finally { Native.Win32.LocalFree(dst); }
+    }
     public static bool DeleteScheme(Guid g)
         => Native.Win32.PowerDeleteScheme(IntPtr.Zero, ref g) == 0;
 

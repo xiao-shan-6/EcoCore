@@ -32,3 +32,35 @@ bench/smoke/
 bench/smoke-load/
 bench/diag/
 bench/elev-check/
+
+# 视频 / 配音中间产物（体积大，不入库）
+video/tts/
+video/tts2/
+video/frames/
+video/frames2/
+video/check/
+video/check2/
+video/check3/
+video/check4/
+video/check5/
+video/check6/
+video/check7/
+video/pylibs/
+video/edge-tts/
+*.wav
+*.mp3
+
+# 第三方工具
+tools/
+
+# 临时截图
+docs/screen.png
+docs/tray*.png
+docs/overflow*.png
+docs/menu*.png
+docs/live-*.png
+docs/win-*.png
+docs/frame*.png
+video/build2/
+video/build/
+

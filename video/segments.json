@@ -1,0 +1,50 @@
+[
+  {
+    "id": "s1",
+    "frame": "C:\\deepseek\\笔记本电源优化\\video\\frames\\s1.png",
+    "narration": "这台笔记本什么都没干，只是开了两个程序，功耗四十二瓦。",
+    "caption": "2 个忙线程 · 电池供电 · 亮度 51%"
+  },
+  {
+    "id": "s2",
+    "frame": "C:\\deepseek\\笔记本电源优化\\video\\frames\\s2.png",
+    "narration": "我把它压到十二瓦，干的活一模一样。降幅百分之六十，CPU 占用率前后都是百分之十，一点没少。",
+    "caption": "同一批负载、同一亮度，交替测量"
+  },
+  {
+    "id": "s3",
+    "frame": "C:\\deepseek\\笔记本电源优化\\video\\frames\\s3.png",
+    "narration": "八十二瓦时的电池，估算续航从二点六小时变成六点六小时。",
+    "caption": "82 Wh 电池 · 三回合配对"
+  },
+  {
+    "id": "s4",
+    "frame": "C:\\deepseek\\笔记本电源优化\\video\\frames\\s4.png",
+    "narration": "原因在调度。Windows 会把有点忙的后台进程丢给大核，而移动端的大核为了单核性能会把频率拉到顶，两颗就吃掉三十瓦。",
+    "caption": "后台被丢给大核，大核冲高频"
+  },
+  {
+    "id": "s5",
+    "frame": "C:\\deepseek\\笔记本电源优化\\video\\frames\\s5.png",
+    "narration": "我做了四件事：把后台进程绑到小核，打上效率模式标记，留一个大核给系统，再压低频率上限。",
+    "caption": "四件事：绑小核 / 效率模式 / 留大核 / 压上限"
+  },
+  {
+    "id": "s6",
+    "frame": "C:\\deepseek\\笔记本电源优化\\video\\frames\\s6.png",
+    "narration": "四个方案实测，均衡和极致省电只差零点六瓦，日常用均衡就够。",
+    "caption": "提权 · 2 忙线程 · 每阶段 75 秒"
+  },
+  {
+    "id": "s7",
+    "frame": "C:\\deepseek\\笔记本电源优化\\video\\frames\\s7.png",
+    "narration": "两句实话：空闲时开不开都一样，十一瓦对十一瓦；关掉厂家的省电模式，它只能省百分之十五。",
+    "caption": "空闲无差别；关了系统省电只省 15%"
+  },
+  {
+    "id": "s8",
+    "frame": "C:\\deepseek\\笔记本电源优化\\video\\frames\\s8.png",
+    "narration": "开源 MIT，链接在简介。下 zip 那个，解压即用。",
+    "caption": "Win10 2004+ / Win11 x64 · 自带运行时"
+  }
+]

@@ -207,6 +207,46 @@ internal static class Win32
 
     public static Guid ToGuid(IntPtr p) => Marshal.PtrToStructure<Guid>(p);
 
+    // ───────────────────────── 令牌提权状态 ─────────────────────────
+
+    public const int TokenElevation = 20;
+
+    [DllImport("advapi32.dll", SetLastError = true)]
+    public static extern bool OpenProcessToken(IntPtr processHandle, uint desiredAccess, out IntPtr tokenHandle);
+
+    [DllImport("advapi32.dll", SetLastError = true)]
+    public static extern bool GetTokenInformation(IntPtr tokenHandle, int tokenInformationClass,
+        out int tokenInformation, int tokenInformationLength, out int returnLength);
+
+    /// <summary>
+    /// 查一个进程令牌是不是"已提权"（UAC 完整令牌）。
+    /// <para>
+    /// 不能用 <c>WindowsPrincipal.IsInRole(Administrator)</c>：UAC 过滤后的令牌里
+    /// Administrators 组是「仅用于拒绝」，但 IsInRole 依然返回 true，
+    /// 于是程序会以为自己是管理员，去调用必然返回 5 的电源 API，整条 Apply 被中断。
+    /// </para>
+    /// </summary>
+    public static bool IsTokenElevated(IntPtr token)
+    {
+        if (token == IntPtr.Zero) return false;
+        if (!GetTokenInformation(token, TokenElevation, out int elevation, sizeof(int), out _)) return false;
+        return elevation != 0;
+    }
+
+    /// <summary>当前进程是否已提权。</summary>
+    public static bool IsSelfElevated()
+    {
+        IntPtr proc = GetCurrentProcess();
+        if (!OpenProcessToken(proc, TOKEN_QUERY, out IntPtr token)) return false;
+        try { return IsTokenElevated(token); }
+        finally { CloseHandle(token); }
+    }
+
+    public const uint TOKEN_QUERY = 0x0008;
+
+    [DllImport("kernel32.dll")]
+    public static extern IntPtr GetCurrentProcess();
+
     public static int LastError => Marshal.GetLastWin32Error();
 
     public static string Describe(int err) => err switch
@@ -218,4 +258,8 @@ internal static class Win32
         ERROR_BAD_LENGTH => "长度非法",
         _ => $"错误码 {err}"
     };
+    [DllImport("user32.dll", CharSet = CharSet.Unicode, SetLastError = true)]
+    public static extern int RegisterWindowMessage(string lpString);
+    [DllImport("user32.dll")]
+    public static extern bool SetForegroundWindow(IntPtr hWnd);
 }

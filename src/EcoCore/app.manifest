@@ -5,8 +5,14 @@
   <trustInfo xmlns="urn:schemas-microsoft-com:asm.v3">
     <security>
       <requestedPrivileges>
-        <!-- 需要管理员：SetProcessDefaultCpuSets / PowerWrite* 均要求提升权限 -->
-        <requestedExecutionLevel level="requireAdministrator" uiAccess="false" />
+        <!--
+          默认不提权（asInvoker）：
+          · 进程绑核 / 效率模式本来就不需要管理员（PROCESS_SET_LIMITED_INFORMATION 普通用户就有）
+          · 电源方案写入在普通权限下反而更可靠 —— 本机实测：普通权限能复制方案、能写频率值，
+            而提权进程被 Power 注册表键的 ACL 挡住（Administrators 只有 ReadKey，只有 SYSTEM 是 FullControl）
+          个别机器上电源层确实需要管理员时，程序会给提示，并在托盘菜单提供「以管理员身份重启」。
+        -->
+        <requestedExecutionLevel level="asInvoker" uiAccess="false" />
       </requestedPrivileges>
     </security>
   </trustInfo>

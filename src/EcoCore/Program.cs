@@ -48,6 +48,74 @@ internal static class Program
         if (args.Any(a => a.Equals("--bench", StringComparison.OrdinalIgnoreCase)))
             return Bench.Run(args);
 
+        // 托盘最小化实验：只建一个 NotifyIcon（用系统自带图标），跑 20 秒自己退出。
+        // 用途：把「我们的图标 / 我们的托盘代码」和「这台机器能不能显示托盘图标」分开。
+        if (args.Any(a => a.Equals("--traytest", StringComparison.OrdinalIgnoreCase)))
+        {
+            UiBoot.Initialize();
+            var f = new Form { Width = 1, Height = 1, ShowInTaskbar = false, WindowState = FormWindowState.Minimized };
+            var testTray = new NotifyIcon
+            {
+                Icon = SystemIcons.Information,
+                Text = "EcoCore TrayTest",
+                Visible = true
+            };
+            var timer = new System.Windows.Forms.Timer { Interval = 20000 };
+            timer.Tick += (_, _) =>
+            {
+                testTray.Visible = false;
+                testTray.Dispose();
+                timer.Stop();
+                Application.Exit();
+            };
+            timer.Start();
+            Console.WriteLine("traytest: NotifyIcon.Visible=true, 20 秒后退出");
+            Application.Run(f);
+            return 0;
+        }
+
+        // 诊断：把「数据目录 / 读到的设置 / 开机会不会自动应用」原样打出来
+        // 排查「开机自启了但没生效」「设置好像丢了」这类问题用
+        if (args.Any(a => a.Equals("--state", StringComparison.OrdinalIgnoreCase)))
+        {
+            Console.WriteLine($"数据目录      : {StateStore.DataDir}");
+            Console.WriteLine($"配置文件      : {StateStore.SettingsPath}  (存在={File.Exists(StateStore.SettingsPath)})");
+            var st = StateStore.Load();
+            Console.WriteLine($"ActiveProfile : {st.ActiveProfileName}");
+            Console.WriteLine($"Applied       : {st.Applied}");
+            Console.WriteLine($"StartWithWin  : {st.StartWithWindows}");
+            Console.WriteLine($"RestoreOnExit : {st.RestoreOnExit}");
+            Console.WriteLine($"AutoSwitch    : 电池={st.AutoSwitchOnBattery} AC={st.AutoSwitchOnAc}");
+            Console.WriteLine($"EcoScheme     : {st.EcoSchemeGuid}");
+            Console.WriteLine($"OriginalScheme: {st.OriginalSchemeGuid}");
+            Console.WriteLine($"--resume 会不会应用: {(st.Applied ? "会" : "不会（Applied=false）")}");
+            if (File.Exists(StateStore.SettingsPath))
+            {
+                string raw = File.ReadAllText(StateStore.SettingsPath);
+                Console.WriteLine($"JSON 长度     : {raw.Length}  含 \"Applied\"={raw.Contains("\"Applied\"")}");
+            }
+            return 0;
+        }
+
+        // 诊断：把 CPU 拓扑原样打出来（谁是大核、谁是小核，都是系统自己报的）
+        // 换机器/换品牌（Intel、AMD）想看支不支持时，先跑这个
+        if (args.Any(a => a.Equals("--topology", StringComparison.OrdinalIgnoreCase)))
+        {
+            var topo = CpuTopology.Discover();
+            Console.WriteLine($"CPU : {topo.CpuName}");
+            Console.WriteLine($"架构: {(topo.IsHybrid ? $"混合（{topo.PerformanceCores.Count} 性能核 + {topo.EfficiencyCores.Count} 能效核）" : "单一等级（不是混合架构）")}");
+            Console.WriteLine($"共计: {topo.All.Count} 个 CPU Set，{topo.All.Select(x => x.Group).Distinct().Count()} 个处理器组");
+            Console.WriteLine();
+            Console.WriteLine("CPU Set  组   逻辑号  物理核  能效等级  分组");
+            foreach (var e in topo.All.OrderBy(x => x.Id))
+                Console.WriteLine($"{e.Id,-8} {e.Group,-4} {e.LogicalProcessorIndex,-7} {e.CoreIndex,-7} {e.EfficiencyClass,-9} {(e.IsPerformanceCore ? "性能核" : e.IsEfficiencyCore ? "能效核" : "未归类")}");
+            Console.WriteLine();
+            Console.WriteLine(topo.SupportsIsolation
+                ? "→ 支持进程绑核（把后台压到能效核）"
+                : "→ 不支持绑核：只会应用电源方案层（频率上限 / 睿频 / EPP / 电源滑块）");
+            return 0;
+        }
+
         // 只读一次电池/亮度，用来确认能不能测
         if (args.Any(a => a.Equals("--battery", StringComparison.OrdinalIgnoreCase)))
         {
@@ -176,9 +244,16 @@ internal static class Program
             return 0;
         }
 
-        // 开机自启拉起时：最小化到托盘
+        // 老的任务/快捷方式里带着 --tray，保留语义兼容（但不强制隐藏窗口）
         if (args.Any(a => a.Equals("--tray", StringComparison.OrdinalIgnoreCase)))
             MainForm.StartHiddenOnStart = true;
+
+        // --silent：明确要求「只驻留托盘、不弹窗口」（注意：必须带大括号，否则下一行会无条件执行）
+        if (args.Any(a => a.Equals("--silent", StringComparison.OrdinalIgnoreCase)))
+        {
+            MainForm.StartHiddenOnStart = true;
+            MainForm.StartupForceSilent = true;
+        }
 
         // 开机自启拉起时：重新应用上次的方案（进程绑定不跨重启保留，不重新应用等于没做）
         if (args.Any(a => a.Equals("--resume", StringComparison.OrdinalIgnoreCase)))
@@ -195,17 +270,63 @@ internal static class Program
             catch { }
         };
 
-        using var mutex = new Mutex(true, @"Global\EcoCore.SingleInstance", out bool created);
+        // --restart：「以管理员身份重启」拉起的那个实例。
+        // 此刻旧实例可能还没退完（它正走 Close() -> 退出流程），互斥体仍被占着，
+        // 于是新实例会误判成「已经在运行」→ 唤醒一个正在死的进程 → 自己也退出 →
+        // 用户看到的就是「点了以管理员身份重启，什么也没起来」。
+        // 所以带这个参数时先等旧实例把互斥体交出来（最多 8 秒）。
+        bool isRestart = args.Any(a => a.Equals("--restart", StringComparison.OrdinalIgnoreCase));
+        try { MainForm.Trace($"[Main] args=[{string.Join("|", args)}] isRestart={isRestart} pid={Environment.ProcessId}"); } catch { }
+
+        Mutex mutex;
+        bool created;
+        if (isRestart)
+        {
+            mutex = new Mutex(false, @"Local\EcoCore.SingleInstance");
+            created = false;
+            for (int i = 0; i < 40 && !created; i++)
+            {
+                try { created = mutex.WaitOne(200); }
+                catch (AbandonedMutexException) { created = true; }   // 旧进程被强杀留下的
+            }
+            try { MainForm.Trace($"[Main] 等待旧实例释放互斥体 => {(created ? "拿到" : "超时")}"); } catch { }
+        }
+        else
+        {
+            mutex = new Mutex(true, @"Local\EcoCore.SingleInstance", out created);
+        }
+
         if (!created)
         {
-            MessageBox.Show("节能核心已经在运行了（看任务栏托盘）。", "节能核心",
-                MessageBoxButtons.OK, MessageBoxIcon.Information);
+            // 已经在运行（典型场景：托盘图标被 Windows 折叠进 ^，用户以为没开）。
+            // 直接把那个实例的窗口叫出来，不弹对话框。
+            try
+            {
+                if (EventWaitHandle.TryOpenExisting(@"Local\EcoCore.Show", out var signal))
+                {
+                    signal.Set();
+                    signal.Dispose();
+                    return 0;
+                }
+            }
+            catch { }
+
+            MessageBox.Show("节能核心已经在运行了 —— 图标可能被折叠到任务栏右下角的「^」里，点开就能看到。",
+                "节能核心", MessageBoxButtons.OK, MessageBoxIcon.Information);
             return 0;
         }
+
+        // 注意：不显式 Dispose —— 进程退出时系统会释放句柄与互斥体；
+        // 反而在这里提前释放会让并发的第二个实例钻空子。
+        GC.KeepAlive(mutex);
+
+        // 供第二个实例唤醒本进程用（AutoReset：一次 Set 一次唤醒）
+        MainForm.ShowSignal = new EventWaitHandle(false, EventResetMode.AutoReset, @"Local\EcoCore.Show");
 
         UiBoot.Initialize();
         Application.SetHighDpiMode(HighDpiMode.PerMonitorV2);
         Application.Run(new MainForm());
+        GC.KeepAlive(mutex);   // 让互斥体活到进程结束
         return 0;
     }
 }

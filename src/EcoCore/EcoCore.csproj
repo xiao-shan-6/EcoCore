@@ -10,9 +10,10 @@
     <Platforms>x64</Platforms>
     <PlatformTarget>x64</PlatformTarget>
     <ApplicationManifest>app.manifest</ApplicationManifest>
+    <ApplicationIcon>app.ico</ApplicationIcon>
     <AssemblyName>EcoCore</AssemblyName>
     <RootNamespace>EcoCore</RootNamespace>
-    <Version>1.2.5</Version>
+    <Version>1.2.9</Version>
     <Product>节能核心 EcoCore</Product>
     <Company>EcoCore</Company>
     <Description>英特尔大小核笔记本续航优化工具</Description>

@@ -184,6 +184,9 @@ public sealed class AppSettings
     public bool MinimizeToTrayOnClose { get; set; } = true;
     /// <summary>退出程序时自动恢复系统电源设置（切回原方案、删掉副本、解除全部进程绑定）。默认开。</summary>
     public bool RestoreOnExit { get; set; } = true;
+
+    /// <summary>已迁到的计划任务模板版本：2 = LeastPrivilege（v1.2.6 起）。旧版是 HighestAvailable。</summary>
+    public int AutoStartTaskVersion { get; set; }
     /// <summary>用户手动排除（永不处理）的进程名。</summary>
     public List<string> ExcludedProcesses { get; set; } = new();
     /// <summary>用户手动锁定到 E 核的进程名。</summary>
@@ -236,13 +239,34 @@ public static class StateStore
 
     public static string SettingsPath => Path.Combine(DataDir, "settings.json");
 
+    /// <summary>
+    /// 备用设置文件。<c>ProgramData\EcoCore\settings.json</c> 由管理员创建后，
+    /// 普通权限实例对它只有读权（Users 只有 ReadAndExecute），改写会失败 ——
+    /// 这时写到本用户的 LocalAppData 里，别让设置"看起来保存了其实没保存"。
+    /// </summary>
+    public static string FallbackSettingsPath => Path.Combine(
+        Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "EcoCore", "settings.json");
+
+    /// <summary>读设置：两个位置都存在时取"更新"的那份，避免读写分离导致设置回退。</summary>
     public static AppSettings Load()
     {
         try
         {
-            if (File.Exists(SettingsPath))
+            string? best = null;
+            DateTime bestTime = DateTime.MinValue;
+            foreach (var p in new[] { SettingsPath, FallbackSettingsPath })
             {
-                var s = JsonSerializer.Deserialize<AppSettings>(File.ReadAllText(SettingsPath), Opts);
+                try
+                {
+                    if (!File.Exists(p)) continue;
+                    var t = File.GetLastWriteTimeUtc(p);
+                    if (t > bestTime) { bestTime = t; best = p; }
+                }
+                catch { }
+            }
+            if (best is not null)
+            {
+                var s = JsonSerializer.Deserialize<AppSettings>(File.ReadAllText(best), Opts);
                 if (s is not null) return s;
             }
         }
@@ -250,24 +274,43 @@ public static class StateStore
         return new AppSettings();
     }
 
+    /// <summary>写设置：优先 ProgramData；被拒（普通权限）就落到 LocalAppData。</summary>
     public static void Save(AppSettings s)
     {
-        try
+        string json = JsonSerializer.Serialize(s, Opts);
+        foreach (var target in new[] { SettingsPath, FallbackSettingsPath })
         {
-            string tmp = SettingsPath + ".tmp";
-            File.WriteAllText(tmp, JsonSerializer.Serialize(s, Opts));
-            File.Move(tmp, SettingsPath, overwrite: true);
+            try
+            {
+                string? dir = Path.GetDirectoryName(target);
+                if (!string.IsNullOrEmpty(dir)) Directory.CreateDirectory(dir);
+                string tmp = target + ".tmp";
+                File.WriteAllText(tmp, json);
+                File.Move(tmp, target, overwrite: true);
+                return;
+            }
+            catch { /* 换下一个位置 */ }
         }
-        catch { /* 忽略写失败 */ }
+        Log("⚠ 设置保存失败：ProgramData 与 LocalAppData 都写不进去");
     }
 
     public static void Log(string msg)
     {
-        try
+        string line = $"[{DateTime.Now:yyyy-MM-dd HH:mm:ss.fff}] {msg}{Environment.NewLine}";
+        // 和设置一样：ProgramData 里的日志文件是管理员建的，普通权限只能读，
+        // 所以追加失败就落到 LocalAppData，别让普通权限下的运行痕迹全丢。
+        foreach (var path in new[] {
+            Path.Combine(DataDir, "ecocore.log"),
+            Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "EcoCore", "ecocore.log") })
         {
-            File.AppendAllText(Path.Combine(DataDir, "ecocore.log"),
-                $"[{DateTime.Now:yyyy-MM-dd HH:mm:ss.fff}] {msg}{Environment.NewLine}");
+            try
+            {
+                string? dir = Path.GetDirectoryName(path);
+                if (!string.IsNullOrEmpty(dir)) Directory.CreateDirectory(dir);
+                File.AppendAllText(path, line);
+                return;
+            }
+            catch { }
         }
-        catch { }
     }
 }

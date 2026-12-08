@@ -70,8 +70,7 @@ if (Test-Path $exe) {
                 Write-Host "已把旧 exe 改名成 $aside，并放入新 exe。" -ForegroundColor Green
             } catch {
                 $stale = $true
-                Write-Host ""
-                Write-Warning "无法替换 release\EcoCore.exe：$($_.Exception.Message)"
+                                Write-Warning "无法替换 release\EcoCore.exe：$($_.Exception.Message)"
                 Write-Warning "请先关掉正在运行的 EcoCore.exe（托盘图标 → 退出），再重跑本脚本。"
                 Write-Warning "本次不生成 zip —— 否则会把旧 exe 当成新版发出去。"
                 Write-Host "新 exe 在：$newExe（$newHash）" -ForegroundColor Yellow
@@ -85,16 +84,18 @@ if (Test-Path $exe) {
 
 if ($stale) { exit 2 }
 
+# 关键：C:\deepseek 下的产物会带 Low 完整性标签，低 IL 进程调 Shell_NotifyIcon 会被拒（err=5），
+# 表现就是「托盘里没有图标」。每次发布都把它清成 Medium。
+icacls $exe /setintegritylevel Medium | Out-Null
+
 $size = [math]::Round((Get-Item $exe).Length / 1MB, 2)
 $hash = (Get-FileHash $exe -Algorithm SHA256).Hash
-Write-Host ""
 Write-Host "主程序：  $exe"
 Write-Host "大小：    $size MB"
 Write-Host "SHA256：  $hash"
 
 # 额外出一个 zip：解压出来的文件不带「来自 Internet」标记，SmartScreen 不会再拦
 # （实测：Expand-Archive / ZipFile.ExtractToDirectory 都不会复制 Zone.Identifier）
-Write-Host ""
 Write-Host "== 打包 zip（免 SmartScreen 拦截的分发方式）==" -ForegroundColor Cyan
 $zip = Join-Path $outDir "EcoCore-win-x64.zip"
 if (Test-Path $zip) { Remove-Item $zip -Force }
@@ -126,6 +127,5 @@ Remove-Item $buildDir -Recurse -Force -ErrorAction SilentlyContinue
 
 Write-Host ("  {0,10:N0} B  {1}  ({2} MB)" -f (Get-Item $zip).Length, (Split-Path $zip -Leaf), [math]::Round((Get-Item $zip).Length / 1MB, 2))
 Write-Host "  SHA256： $((Get-FileHash $zip -Algorithm SHA256).Hash)"
-Write-Host ""
 Write-Host "提示：清单声明了 requireAdministrator，双击会弹 UAC；允许后才是管理员权限。"
 Write-Host "      进程绑核 / 效率模式不要管理员也能生效；频率上限 / 睿频 / EPP / 电源滑块必须提权。"

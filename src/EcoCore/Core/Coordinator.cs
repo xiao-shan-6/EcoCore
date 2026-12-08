@@ -84,8 +84,15 @@ public sealed class Coordinator
         try
         {
             // ── 1. 电源策略（PowerDuplicateScheme / PowerWrite* 必须管理员）──
-            if (admin) ApplyPowerLayer(profile, lines);
-            else lines.Add("⚠ 非管理员运行：跳过电源策略层（频率上限 / 睿频 / EPP 不生效），进程层照常生效");
+            // 电源层照旧尝试，但不再用「是不是管理员」当开关：
+            // 有些机器（例如本机）普通权限能写、提权反而被 Power 键 ACL 挡住；另一些机器则相反。
+            // 所以直接试，失败就明确记一行，绝不拖垮进程层。
+            try { ApplyPowerLayer(profile, lines); }
+            catch (Exception ex)
+            {
+                lines.Add($"⚠ 电源层没生效：{ex.Message}（进程层已照常执行" +
+                          (admin ? "" : "；若这台机器需要管理员，请在托盘菜单选「以管理员身份重启」") + "）");
+            }
 
             // ── 2. 系统大核保留 ──
             var reservedIds = Topology.ReservedPerformanceCores(profile.ReservedPerformanceCores)
@@ -424,11 +431,13 @@ public sealed class Coordinator
 
     public static bool IsElevated()
     {
+        // 不能用 IsInRole(Administrator)：UAC 过滤后的令牌里该组是「仅用于拒绝」，
+        // IsInRole 仍会返回 true，于是电源层会去调用必然失败的 API。
+        // 这里直接查令牌的 TokenElevation 标志。
         try
         {
             using var identity = System.Security.Principal.WindowsIdentity.GetCurrent();
-            var principal = new System.Security.Principal.WindowsPrincipal(identity);
-            return principal.IsInRole(System.Security.Principal.WindowsBuiltInRole.Administrator);
+            return Native.Win32.IsTokenElevated(identity.Token);
         }
         catch { return false; }
     }

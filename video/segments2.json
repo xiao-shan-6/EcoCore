@@ -1,0 +1,80 @@
+[
+  {
+    "id": "c1",
+    "frame": "C:\\deepseek\\笔记本电源优化\\video\\frames2\\c1.png",
+    "narration": "上午第二节课，你的游戏本，还剩百分之三十四。",
+    "caption": "第二节课 · 还剩 34%"
+  },
+  {
+    "id": "c2",
+    "frame": "C:\\deepseek\\笔记本电源优化\\video\\frames2\\c2.png",
+    "narration": "同学的轻薄本还剩七十八。他一天不用充，你三节课就找插座。",
+    "caption": "同学 78%，你 34%"
+  },
+  {
+    "id": "c3",
+    "frame": "C:\\deepseek\\笔记本电源优化\\video\\frames2\\c3.png",
+    "narration": "工科生的课表：MATLAB、SolidWorks、二十个浏览器标签，全都在跑。",
+    "caption": "这些程序什么都只干一点"
+  },
+  {
+    "id": "c4",
+    "frame": "C:\\deepseek\\笔记本电源优化\\video\\frames2\\c4.png",
+    "narration": "这点活，Windows 丢给性能核。性能核一冲频，两颗就三十瓦。",
+    "caption": "后台被丢给性能核，冲高频=烧电"
+  },
+  {
+    "id": "c5",
+    "frame": "C:\\deepseek\\笔记本电源优化\\video\\frames2\\c5.png",
+    "narration": "所以你不是电量不够，是电被烧掉了。",
+    "caption": "电被烧掉了"
+  },
+  {
+    "id": "c6",
+    "frame": "C:\\deepseek\\笔记本电源优化\\video\\frames2\\c6.png",
+    "narration": "把后台压到能效核，留一个性能核给系统。",
+    "caption": "四件事，把电抢回来"
+  },
+  {
+    "id": "c7",
+    "frame": "C:\\deepseek\\笔记本电源优化\\video\\frames2\\c7.png",
+    "narration": "它认的不是型号，是有没有能效核。Intel 十二代以后有，AMD 的 Ryzen AI 三百有；但 AMD 那些 HX 游戏本是全大核，没有能效核，只能压频率，省得没这么多。",
+    "caption": "有没有能效核，决定省多少"
+  },
+  {
+    "id": "c8",
+    "frame": "C:\\deepseek\\笔记本电源优化\\video\\frames2\\c8.png",
+    "narration": "同样的活，三十一点四瓦，变成十二点四瓦。",
+    "caption": "31.4 W → 12.4 W"
+  },
+  {
+    "id": "c9",
+    "frame": "C:\\deepseek\\笔记本电源优化\\video\\frames2\\c9.png",
+    "narration": "八十二瓦时电池：续航从两点六小时，变成六点六小时。",
+    "caption": "2.6 h → 6.6 h"
+  },
+  {
+    "id": "c10",
+    "frame": "C:\\deepseek\\笔记本电源优化\\video\\frames2\\c10.png",
+    "narration": "两句实话：空闲时没差别；别关掉厂家的省电模式。",
+    "caption": "空闲无差别 · 别关系统省电"
+  },
+  {
+    "id": "c11",
+    "frame": "C:\\deepseek\\笔记本电源优化\\video\\frames2\\c11.png",
+    "narration": "带游戏本上课、抢不到插座、天天背充电器——对上一条，就装。",
+    "caption": "带游戏本上课的人，值得装"
+  },
+  {
+    "id": "c12",
+    "frame": "C:\\deepseek\\笔记本电源优化\\video\\frames2\\c12.png",
+    "narration": "为什么推荐：开源免费，解压即用，只管后台，一键还原。",
+    "caption": "开源免费 · 解压即用 · 一键还原"
+  },
+  {
+    "id": "c13",
+    "frame": "C:\\deepseek\\笔记本电源优化\\video\\frames2\\c13.png",
+    "narration": "开源免费，GitHub 搜 EcoCore。",
+    "caption": "github.com/xiao-shan-6/EcoCore"
+  }
+]

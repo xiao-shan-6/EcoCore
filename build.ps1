@@ -52,6 +52,9 @@ Get-ChildItem $bin -File | Where-Object { $_.Name -notmatch '\.(pdb|txt|log)$' }
                 Move-Item $dst (Join-Path $trash ($name + "." + (Get-Date -Format 'HHmmss') + ".old")) -Force -ErrorAction Stop
             }
             Copy-Item $src -Destination $dist -Force -ErrorAction Stop
+
+# 清掉 Low 完整性标签：低 IL 进程调 Shell_NotifyIcon 会被拒绝，表现为托盘没有图标
+icacls (Join-Path $dist $name) /setintegritylevel Medium | Out-Null
             Write-Host ("旧文件被占用，已改名挪走后重新复制：" + $name)
         }
         catch { Write-Warning ("跳过 " + $name + "：" + $_.Exception.Message) }
@@ -78,10 +81,8 @@ Set-Content -Path (Join-Path $dist "自检.cmd") -Value $selftestCmd -Encoding D
 
 Copy-Item (Join-Path $root "README.md") -Destination (Join-Path $dist "README.md") -ErrorAction SilentlyContinue
 
-Write-Host ""
 Write-Host "== 完成 ==" -ForegroundColor Green
 Write-Host ("产物目录: " + $dist)
 Write-Host ("主程序:   " + (Join-Path $dist "EcoCore.exe"))
-Write-Host ""
 Write-Host "提示：exe 清单声明了 requireAdministrator，双击会弹 UAC，允许后即为管理员权限。" -ForegroundColor Yellow
 Write-Host "      进程绑核 / EcoQoS 其实不要管理员也能生效；要改频率上限 / 睿频 / EPP / 电源滑块就必须提权。" -ForegroundColor Yellow

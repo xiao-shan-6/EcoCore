@@ -162,8 +162,15 @@ internal sealed class DetailPage : UserControl
             "关掉程序（含关机 / 重启 / 注销）时自动切回原电源方案、删掉专用方案副本、解除全部进程绑定。" +
             "关掉这一步，退出后机器会继续按本方案的频率上限运行，下次打开也看不出是谁改的。");
         AddToggle(card2, "chkAuto", "开机自动启动（登录时静默提权，不弹 UAC）", px, ref py2,
-            "勾上后写一条 Windows 计划任务：登录即启动、直接拿管理员权限、缩到托盘，" +
+            "勾上后写一条开机启动项（计划任务优先，被拦就退注册表 / 启动文件夹），" +
             "并把上次生效的方案重新应用一次（进程绑定不跨重启保留，不重放等于没开机自启）。");
+        AddToggle(card2, "chkStartMin", "开机时只驻留托盘（不弹窗口）", px, ref py2,
+            "不勾：登录后直接把主窗口显示出来，能一眼看到它已经启动了。" +
+            "勾上：静默启动，只在托盘留一个图标 —— 注意 Win11 会把新图标折叠到任务栏右下角的「^」里，" +
+            "点「^」或用托盘菜单才能看到。");
+        AddToggle(card2, "chkTray", "总是显示托盘图标（关掉 Win11 的「^」折叠）", px, ref py2,
+            "勾上会写 HKCU 的 Explorer\\EnableAutoTray = 0，让所有通知图标都直接显示在任务栏上。" +
+            "资源管理器只在自己启动时读这个值 —— 所以勾完要「重启资源管理器」或下次登录才生效。");
         card2.Height = py2 + Px(12);
         y += card2.Height + Px(12);
 
@@ -214,6 +221,28 @@ internal sealed class DetailPage : UserControl
         {
             _co.Settings.RestoreOnExit = _toggles["chkExit"].Checked;
             StateStore.Save(_co.Settings);
+        };
+
+        // 托盘图标是否常驻显示（写注册表，重启资源管理器后生效）
+        _toggles["chkTray"].CheckedChanged += (_, _) =>
+        {
+            Core.TrayHelper.AlwaysShow = _toggles["chkTray"].Checked;
+            if (_tips.TryGetValue("chkTray", out var tt))
+            {
+                tt.Text = _toggles["chkTray"].Checked
+                    ? "已写入「总是显示」：重启资源管理器（任务管理器 → 右键资源管理器 → 重新启动）或下次登录后生效。"
+                    : "已恢复 Win11 默认：不常用的图标会被折叠进「^」。";
+                tt.ForeColor = _toggles["chkTray"].Checked ? Theme.Green : Theme.TextDim;
+            }
+        };
+
+        // 开机时要不要弹窗口：只影响下次登录，立刻落盘
+        _toggles["chkStartMin"].CheckedChanged += (_, _) =>
+        {
+            _co.Settings.StartMinimized = _toggles["chkStartMin"].Checked;
+            StateStore.Save(_co.Settings);
+            if (_tips.TryGetValue("chkStartMin", out var st))
+                st.ForeColor = _co.Settings.StartMinimized ? Theme.TextDim : Theme.Eco;
         };
 
         // 开机自启：真的去建/删计划任务，然后把「实际结果」回填到开关上（失败就弹回去）
@@ -336,6 +365,10 @@ internal sealed class DetailPage : UserControl
         _toggles["chkOnAc"].Checked = _co.Settings.AutoSwitchOnAc;
         _toggles["chkBatt"].Checked = _co.Settings.AutoSwitchOnBattery;
         _toggles["chkExit"].Checked = _co.Settings.RestoreOnExit;
+        _toggles["chkStartMin"].Checked = _co.Settings.StartMinimized;
+        _toggles["chkTray"].Checked = Core.TrayHelper.AlwaysShow;
+        if (_tips.TryGetValue("chkStartMin", out var startTip))
+            startTip.ForeColor = _co.Settings.StartMinimized ? Theme.TextDim : Theme.Eco;
 
         // 开机自启：以磁盘上的实际状态为准（可能在别的机器上被改过，也可能是手建的计划任务）
         var autoMode = AutoStart.Detect(out string autoState);
